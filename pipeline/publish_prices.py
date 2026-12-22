@@ -43,6 +43,14 @@ def problems(new, old=None):
     return out
 
 
+def fill_gaps(new, old):
+    """An ingredient off the shelf today keeps its last known price, marked as an estimate."""
+    gaps = [k for k, v in new["ingredients"].items() if not v["options"] and old and old["ingredients"].get(k, {}).get("options")]
+    for k in gaps:
+        new["ingredients"][k] = {**old["ingredients"][k], "estimated": True}
+    return gaps
+
+
 def build(old, chains, fetch=None):
     """New file content: [chains] downloaded and checked, every other chain copied from [old] as it is.
 
@@ -54,6 +62,9 @@ def build(old, chains, fetch=None):
     for chain in chains:
         try:
             c = fetch(chain)
+            gaps = fill_gaps(c, old_chains.get(chain))
+            if gaps:
+                notes.append(f"{chain}: last known price used for {gaps}")
             bad = problems(c, old_chains.get(chain))
         except Exception as e:  # the chain's site is down or blocks us: keep its last prices, if recent
             c, bad = None, [f"download failed: {e}"]

@@ -17,16 +17,14 @@ def file_date(name):
 
 
 def chain_prices(chain):
-    """One chain's products, prices and promotions for every ingredient."""
+    """One chain's products, prices and promotions. An ingredient it does not sell today gets no options."""
     s = Store(STORE[chain], chain=chain)
     fb = Store(FALLBACK[chain], chain=chain) if chain in FALLBACK else None
     ing, used = {}, set()
     for k in s.ing:
         src, est = (s, False) if any(True for _ in s._options(k)) else (fb, True)
         opts = [{"code": c, "name": i["itemname"], "price": float(i["itemprice"]), "pack": p} for c, i, p in (src._options(k) if src else [])]
-        if not opts:
-            raise SystemExit(f"{chain}: no product for {k}")
-        if not est:
+        if opts and not est:
             used |= {o["code"] for o in opts}
         ing[k] = {"estimated": est, "options": opts}
     promos = [{"text": p["text"], "codes": sorted(p["codes"] & used), "qty": p["qty"], "price": p["price"]} for p in s.promos if p["codes"] & used]
@@ -40,6 +38,9 @@ def prices(chains=tuple(STORE)):
 
 def export():
     p, defs = prices(), load("ingredients")
+    gone = [f"{c}: {k}" for c, v in p["chains"].items() for k, i in v["ingredients"].items() if not i["options"]]
+    if gone:
+        raise SystemExit(f"no product for {gone}")
     data = {**p, "ingredients": {k: {"name": d["name"], "unit": d["unit"], "dept": d["dept"], "measures": d["measures"]} for k, d in defs.items()}, "recipes": load("recipes")}
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False))

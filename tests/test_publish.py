@@ -51,6 +51,16 @@ class Publish(unittest.TestCase):
         self.assertEqual(new["chains"]["carrefour"]["date"], "2026-12-22")
         self.assertEqual(new["date"], "2026-12-22")
 
+    def test_a_missing_product_keeps_its_last_price_as_an_estimate(self):
+        old = {"v": VERSION, "chains": {"carrefour": copy.deepcopy(BASE)}}
+        today = copy.deepcopy(BASE); today["ingredients"]["i4"] = {"estimated": True, "options": []}
+        new, notes = build(old, ["carrefour"], lambda c: today)
+        self.assertEqual(new["chains"]["carrefour"]["ingredients"]["i4"], {"estimated": True, "options": [{"price": 10.0, "pack": 500}]})
+        self.assertIn("i4", notes[0])
+
+    def test_a_product_that_never_had_a_price_is_refused(self):
+        self.assertTrue(problems({**BASE, "ingredients": {**BASE["ingredients"], "x": {"estimated": True, "options": []}}}, BASE))
+
     def test_a_failed_chain_keeps_recent_prices_and_drops_old_ones(self):
         from datetime import date, timedelta
         recent = str(date.today() - timedelta(days=2)); stale = str(date.today() - timedelta(days=9))
