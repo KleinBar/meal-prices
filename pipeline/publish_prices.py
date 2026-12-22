@@ -43,35 +43,52 @@ def problems(new, old=None):
     return out
 
 
+def build(old, chains, fetch=None):
+    """New file content: [chains] downloaded and checked, every other chain copied from [old] as it is.
+
+    A chain that fails keeps its previous section for MAX_AGE_DAYS. Returns (content or None, messages)."""
+    fetch = fetch or chain_prices
+    old_chains = old.get("chains", {}) if old.get("v") == VERSION else {}
+    new = {k: v for k, v in old_chains.items() if k not in chains}
+    notes = []
+    for chain in chains:
+        try:
+            c = fetch(chain)
+            bad = problems(c, old_chains.get(chain))
+        except Exception as e:  # the chain's site is down or blocks us: keep its last prices, if recent
+            c, bad = None, [f"download failed: {e}"]
+        if not bad:
+            new[chain] = c
+            continue
+        notes.append(f"{chain}: NOT UPDATED: " + "; ".join(bad))
+        prev = old_chains.get(chain)
+        if prev and (date.today() - date.fromisoformat(prev["date"])).days <= MAX_AGE_DAYS:
+            new[chain] = prev
+            notes.append(f"{chain}: kept prices of {prev['date']}")
+    if not new:
+        return None, notes + ["no chain passed"]
+    order = [k for k in STORE if k in new] + [k for k in new if k not in STORE]
+    return {"v": VERSION, "date": max(new[k]["date"] for k in order), "chains": {k: new[k] for k in order}}, notes
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--out", default=str(ROOT / "publish" / "prices.json"))
-    out = Path(a.parse_args().out)
+    a.add_argument("--chains", default=",".join(STORE), help="chains to download; the others are copied from the current file")
+    args = a.parse_args()
+    out = Path(args.out)
     old = json.loads(out.read_text()) if out.exists() else {}
-    old_chains = old.get("chains", {}) if old.get("v") == VERSION else {}
-    new, kept = {}, []
-    for chain in STORE:
-        try:
-            c = chain_prices(chain)
-            bad = problems(c, old_chains.get(chain))
-        except Exception as e:  # a chain's site is down: keep yesterday's prices for it, if recent
-            c, bad = None, [f"download failed: {e}"]
-        if bad:
-            print(f"{chain}: NOT UPDATED\n- " + "\n- ".join(bad), file=sys.stderr)
-            prev = old_chains.get(chain)
-            if prev and (date.today() - date.fromisoformat(prev["date"])).days <= MAX_AGE_DAYS:
-                new[chain] = prev; kept.append(chain)
-            continue
-        new[chain] = c
-    if not new:
-        print("NOT PUBLISHED: no chain passed", file=sys.stderr)
+    new, notes = build(old, [c for c in args.chains.split(",") if c])
+    for n in notes:
+        print(n, file=sys.stderr)
+    if new is None:
+        print("NOT PUBLISHED", file=sys.stderr)
         return 1
-    new = {"v": VERSION, "date": max(c["date"] for c in new.values()), "chains": new}
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")))
     tmp.replace(out)
-    print(f"published {out} ({out.stat().st_size // 1024} KB): " + ", ".join(f"{k} {v['date']}" for k, v in new["chains"].items()) + (f"; kept old: {kept}" if kept else ""))
+    print(f"published {out} ({out.stat().st_size // 1024} KB): " + ", ".join(f"{k} {v['date']}" for k, v in new["chains"].items()))
     return 0
 
 

@@ -1,7 +1,7 @@
 import copy, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
-from publish_prices import problems
+from publish_prices import problems, build, VERSION
 from export_app import file_date
 
 def file(**prices):
@@ -39,6 +39,26 @@ class Publish(unittest.TestCase):
     def test_zero_price_is_refused(self):
         new = copy.deepcopy(BASE); new["ingredients"]["i3"]["options"][0]["price"] = 0
         self.assertTrue(problems(new))
+
+    def test_only_the_named_chain_is_downloaded(self):
+        old = {"v": VERSION, "chains": {"shufersal": dict(BASE, date="2026-12-20"), "carrefour": dict(BASE, date="2026-12-19")}}
+        seen = []
+        def fetch(c):
+            seen.append(c); return dict(BASE, date="2026-12-22")
+        new, _ = build(old, ["carrefour"], fetch)
+        self.assertEqual(seen, ["carrefour"])
+        self.assertEqual(new["chains"]["shufersal"]["date"], "2026-12-20")
+        self.assertEqual(new["chains"]["carrefour"]["date"], "2026-12-22")
+        self.assertEqual(new["date"], "2026-12-22")
+
+    def test_a_failed_chain_keeps_recent_prices_and_drops_old_ones(self):
+        from datetime import date, timedelta
+        recent = str(date.today() - timedelta(days=2)); stale = str(date.today() - timedelta(days=9))
+        def boom(c): raise OSError("timed out")
+        new, notes = build({"v": VERSION, "chains": {"carrefour": dict(BASE, date=recent)}}, ["carrefour"], boom)
+        self.assertEqual(new["chains"]["carrefour"]["date"], recent)
+        new, _ = build({"v": VERSION, "chains": {"carrefour": dict(BASE, date=stale)}}, ["carrefour"], boom)
+        self.assertIsNone(new)
 
 
 if __name__ == "__main__":

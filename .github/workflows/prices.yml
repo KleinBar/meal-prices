@@ -21,7 +21,7 @@ jobs:
       - name: Refresh site-only products (keeps the old ones if the site fails)
         run: python pipeline/site_extra.py || echo "site_extra failed, keeping previous"
       - name: Build and check the price file
-        run: python pipeline/publish_prices.py --out docs/prices.json
+        run: python pipeline/publish_prices.py --chains shufersal --out docs/prices.json   # Carrefour blocks GitHub; a Mac job updates it
       - name: Publish
         run: |
           git config user.name "prices-bot"

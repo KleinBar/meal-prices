@@ -5,3 +5,5 @@ keeps the products a meal-planning app needs (Shufersal and Carrefour online sho
 If the checks fail, the previous file stays online.
 
 Run locally: `python pipeline/publish_prices.py --out docs/prices.json`
+
+Shufersal is updated by the GitHub Action. Carrefour blocks GitHub's servers, so a job on the owner's Mac updates the Carrefour part (`--chains carrefour`).
