@@ -16,9 +16,17 @@ STORE = {"shufersal": 413, "carrefour": 471}
 NAMES = {"shufersal": "שופרסל", "carrefour": "קרפור"}
 
 
-def _get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
-        return r.read()
+def _get(url, tries=3):
+    """Some chain sites are slow from abroad: wait longer and try again before giving up."""
+    import time
+    for n in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=180) as r:
+                return r.read()
+        except Exception:
+            if n == tries - 1:
+                raise
+            time.sleep(10 * (n + 1))
 
 
 def _xml(b):
