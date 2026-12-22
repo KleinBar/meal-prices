@@ -5,7 +5,7 @@ from publish_prices import problems
 from export_app import file_date
 
 def file(**prices):
-    return {"v": 1, "date": "2026-12-21", "ingredients": {k: {"estimated": False, "options": [{"price": p, "pack": 500}]} for k, p in prices.items()}}
+    return {"date": "2026-12-21", "ingredients": {k: {"estimated": False, "options": [{"price": p, "pack": 500}]} for k, p in prices.items()}}
 
 BASE = file(**{f"i{n}": 10.0 for n in range(20)})
 

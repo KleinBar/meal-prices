@@ -26,7 +26,7 @@ def parse_promos(root, today):
         if t(p, "PromotionDays"):
             continue
         for g in p.iter("Group"):
-            if t(g, "MinPurchaseAmount"):
+            if float(t(g, "MinPurchaseAmount") or 0) > 0:
                 continue
             codes, terms = set(), set()
             for x in g.iter("PromotionItem"):
@@ -42,9 +42,13 @@ def parse_promos(root, today):
 
 
 class Store:
-    def __init__(self, store_id, today=None, catalog=None, promos=None, fallback=None):
-        self.id, self.today, self.fallback = store_id, today or date.today(), fallback
-        if catalog is None:
+    def __init__(self, store_id, today=None, catalog=None, promos=None, fallback=None, chain="shufersal"):
+        self.id, self.today, self.fallback, self.chain = store_id, today or date.today(), fallback, chain
+        if catalog is None and chain != "shufersal":
+            import chains
+            self.file, catalog, root = chains.load(chain, store_id)
+            promos = parse_promos(root, self.today)
+        elif catalog is None:
             self.file, catalog = items(store_id)
             if store_id == ONLINE:
                 catalog = {**load("site_extra"), **catalog}
