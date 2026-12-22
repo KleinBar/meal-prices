@@ -8,11 +8,17 @@ from feed import CAT_PROMO_FULL, fetch, items
 DATA = Path(__file__).resolve().parent.parent / "data"
 ONLINE = 413
 STALE_DAYS = 14          # not sold for this long: treat as not on the shelf
+DAY_STARTS = 8           # a promotion ending before this hour is over that day (Shufersal ends them at 02:59)
 WEIGHT_STEP = 100        # loose produce and meat are bought in 100 g steps
 
 
 def load(name):
     return json.loads((DATA / f"{name}.json").read_text())
+
+
+def last_day(end):
+    """Last shopping day of a promotion that ends at `end` (…T02:59 means the evening before), as YYYY-MM-DD."""
+    return str((datetime.fromisoformat(end[:19]) - timedelta(hours=DAY_STARTS)).date())
 
 
 def parse_promos(root, today):
@@ -21,7 +27,11 @@ def parse_promos(root, today):
     for p in root.iter("Promotion"):
         if t(p, "AdditionalIsCoupon") != "0" or not t(p, "ClubID").startswith("0"):
             continue
-        if not t(p, "PromotionStartDateTime")[:10] <= str(today) <= t(p, "PromotionEndDateTime")[:10]:
+        try:
+            until = last_day(t(p, "PromotionEndDateTime"))
+        except ValueError:   # no readable end: we cannot tell when to stop showing it
+            continue
+        if not t(p, "PromotionStartDateTime")[:10] <= str(today) <= until:
             continue
         if t(p, "PromotionDays"):
             continue
@@ -40,7 +50,7 @@ def parse_promos(root, today):
                 (qty, price), = terms
                 if qty > 0 and price > 0:
                     out.append({"id": t(p, "PromotionID"), "text": t(p, "PromotionDescription"),
-                                "codes": codes, "qty": qty, "price": price})
+                                "codes": codes, "qty": qty, "price": price, "until": until})
     return out
 
 

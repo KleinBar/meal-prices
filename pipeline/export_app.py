@@ -40,7 +40,7 @@ def chain_prices(chain):
         if opts and not est:
             used |= {o["code"] for o in opts}
         ing[k] = {"estimated": est, "options": opts}
-    promos = [{"text": p["text"], "codes": sorted(p["codes"] & used), "qty": p["qty"], "price": p["price"]} for p in s.promos if p["codes"] & used]
+    promos = [{"text": p["text"], "codes": sorted(p["codes"] & used), "qty": p["qty"], "price": p["price"], "until": p["until"]} for p in s.promos if p["codes"] & used]
     return {"name": NAMES[chain], "date": file_date(s.file), "file": s.file, "ingredients": ing, "promos": promos}
 
 

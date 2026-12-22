@@ -3,6 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
 from publish_prices import problems, build, VERSION
 from export_app import file_date
+from pricing import last_day, parse_promos
 
 def file(**prices):
     return {"date": "2026-12-21", "ingredients": {k: {"estimated": False, "options": [{"price": p, "pack": 500}]} for k, p in prices.items()}}
@@ -35,6 +36,23 @@ class Publish(unittest.TestCase):
 
     def test_date_comes_from_the_file(self):
         self.assertEqual(file_date("PriceFull7290027600007-002-413-20261221-034000.gz"), "2026-12-21")
+
+    def test_last_day_of_a_promotion(self):
+        self.assertEqual(last_day("2026-12-22T23:59:00.000"), "2026-12-22")
+        self.assertEqual(last_day("2026-12-22T14:59:00.000"), "2026-12-22")
+        self.assertEqual(last_day("2026-12-22T02:59:00.000"), "2026-12-21")  # Shufersal: over since the evening before
+        self.assertEqual(last_day("2027-01-01T00:00:00.000"), "2026-12-31")
+
+    def test_promotions_carry_their_last_day(self):
+        import xml.etree.ElementTree as ET
+        from datetime import date
+        def parse(end, day):
+            return parse_promos(ET.fromstring(f"<r><Promotion><PromotionID>1</PromotionID><AdditionalIsCoupon>0</AdditionalIsCoupon><ClubID>0</ClubID>"
+                f"<PromotionStartDateTime>2026-12-01T00:00:00.000</PromotionStartDateTime><PromotionEndDateTime>{end}</PromotionEndDateTime><Group><PromotionItem>"
+                "<ItemCode>5</ItemCode><RewardType>1</RewardType><MinQty>2</MinQty><DiscountedPrice>10</DiscountedPrice></PromotionItem></Group></Promotion></r>"), date(2026, 12, day))
+        self.assertEqual(parse("2026-12-22T23:59:00.000", 22)[0]["until"], "2026-12-22")
+        self.assertEqual(parse("2026-12-22T02:59:00.000", 22), [])
+        self.assertEqual(parse("", 22), [])
 
     def test_zero_price_is_refused(self):
         new = copy.deepcopy(BASE); new["ingredients"]["i3"]["options"][0]["price"] = 0
