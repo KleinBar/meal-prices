@@ -7,7 +7,18 @@ from chains import NAMES, STORE
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "app" / "assets" / "data.json"
 VERSION = 2  # 2: several chains. Bump when the shape changes; the app ignores versions it does not know
-FALLBACK = {"shufersal": 1}  # where a missing product's price is taken from, marked as an estimate
+FALLBACK = {"shufersal": 1, "ramilevi": 29, "victory": 88, "yohananof": 19, "osherad": 5}  # where a missing product's price is taken from, marked as an estimate
+LAST_RESORT = {"ramilevi", "victory", "yohananof", "osherad"}  # sell too few of our products in some weeks: then Shufersal online's price, also an estimate
+
+
+def open_store(chain):
+    """The chain's store, with the stores that stand in for what it does not sell. Those lend shelf prices, not promotions."""
+    last = Store(STORE["shufersal"], chain="shufersal") if chain in LAST_RESORT else None
+    fb = Store(FALLBACK[chain], chain=chain, fallback=last) if chain in FALLBACK else None
+    for s in (last, fb):
+        if s:
+            s.promos = []
+    return Store(STORE[chain], chain=chain, fallback=fb)
 
 
 def file_date(name):
@@ -18,11 +29,13 @@ def file_date(name):
 
 def chain_prices(chain):
     """One chain's products, prices and promotions. An ingredient it does not sell today gets no options."""
-    s = Store(STORE[chain], chain=chain)
-    fb = Store(FALLBACK[chain], chain=chain) if chain in FALLBACK else None
+    s = open_store(chain)
     ing, used = {}, set()
     for k in s.ing:
-        src, est = (s, False) if any(True for _ in s._options(k)) else (fb, True)
+        src = s
+        while src and not any(True for _ in src._options(k)):
+            src = src.fallback
+        est = src is not s
         opts = [{"code": c, "name": i["itemname"], "price": float(i["itemprice"]), "pack": p} for c, i, p in (src._options(k) if src else [])]
         if opts and not est:
             used |= {o["code"] for o in opts}
@@ -47,7 +60,7 @@ def export():
     # Reference totals per chain, so the Dart engine can be checked against this one.
     r, ref = load("recipes"), []
     for chain in STORE:
-        full = Store(STORE[chain], chain=chain, fallback=Store(FALLBACK[chain], chain=chain) if chain in FALLBACK else None)
+        full = open_store(chain)
         for i in range(30):
             combo = [r[(i * 7 + j * 11) % len(r)] for j in range(1 + i % 6)]; people = 1 + i % 7
             ref.append({"chain": chain, "ids": [x["id"] for x in combo], "people": people, "total": full.basket(combo, people)["total"]})

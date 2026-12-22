@@ -22,6 +22,11 @@ jobs:
         run: python pipeline/site_extra.py || echo "site_extra failed, keeping previous"
       - name: Build and check the price file
         run: python pipeline/publish_prices.py --chains shufersal --out docs/prices.json   # Carrefour blocks GitHub; a Mac job updates it
+      - name: The other chains, one at a time (a site that fails or hangs keeps its last prices)
+        run: |
+          for c in ramilevi victory yohananof osherad; do
+            timeout 150 python pipeline/publish_prices.py --chains $c --out docs/prices.json || echo "::warning::$c not updated"
+          done
       - name: Publish
         run: |
           git config user.name "prices-bot"

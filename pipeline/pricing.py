@@ -32,7 +32,10 @@ def parse_promos(root, today):
             for x in g.iter("PromotionItem"):
                 if t(x, "RewardType") in ("1", "3", "10") and t(x, "DiscountedPrice") and t(x, "MinQty"):
                     codes.add(t(x, "ItemCode"))
-                    terms.add((float(t(x, "MinQty")), float(t(x, "DiscountedPrice"))))
+                    qty, price = float(t(x, "MinQty")), float(t(x, "DiscountedPrice"))
+                    if qty < 0.1 and t(x, "bIsWeighted") == "1":
+                        qty, price = 0.1, round(price / 10, 4)   # "from 10 grams": the price is per kilo
+                    terms.add((qty, price))
             if codes and len(terms) == 1:
                 (qty, price), = terms
                 if qty > 0 and price > 0:
