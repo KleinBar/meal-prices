@@ -6,5 +6,5 @@ If the checks fail, the previous file stays online.
 
 Run locally: `python pipeline/publish_prices.py --out docs/prices.json`
 
-The GitHub Action updates every chain except Carrefour, which blocks GitHub's servers: a job on the owner's Mac updates the Carrefour part (`--chains carrefour`).
+The GitHub Action updates every chain except Carrefour and Victory, whose sites do not answer GitHub's servers in time: a job on the owner's Mac updates those two (`--chains carrefour,victory`).
 Prices are those of the online shop (Shufersal, Carrefour, Victory) or of one large branch (Rami Levi, Yohananof, Osher Ad).
