@@ -107,8 +107,9 @@ class _Portal:
         return re.search(r'csrftoken" content="([^"]*)', page.decode("utf8", "ignore"))[1]
 
     def files(self):
+        """The full files only. The whole listing of a large chain (8,000 names) takes the site minutes to build."""
         form = {"csrftoken": self.token, "sEcho": 1, "iDisplayStart": 0, "iDisplayLength": 100000, "cd": "/"}
-        return [f["fname"] for f in json.loads(self._open("/file/json/dir", form))["aaData"]]
+        return [f["fname"] for kind in ("PriceFull", "PromoFull") for f in json.loads(self._open("/file/json/dir", {**form, "sSearch": kind}))["aaData"]]
 
     def get(self, name):
         return self._open("/file/d/" + name)
