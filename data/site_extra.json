@@ -16,5 +16,50 @@
   "bisweighted": "1",
   "lastsaledatetime": "2026-12-28T00:00:00",
   "source": "site"
+ },
+ "7296073753117": {
+  "itemcode": "7296073753117",
+  "itemname": "תפוח אדמה לבן ארוז",
+  "itemprice": "5.9",
+  "per": "1 ק\"ג",
+  "bisweighted": "1",
+  "lastsaledatetime": "2026-12-28T00:00:00",
+  "source": "site"
+ },
+ "7296073753100": {
+  "itemcode": "7296073753100",
+  "itemname": "תפוח אדמה אדום ארוז",
+  "itemprice": "6.9",
+  "per": "1 ק\"ג",
+  "bisweighted": "1",
+  "lastsaledatetime": "2026-12-28T00:00:00",
+  "source": "site"
+ },
+ "7296073773191": {
+  "itemcode": "7296073773191",
+  "itemname": "רסק עגבניות",
+  "itemprice": "2.9",
+  "per": "100 גרם",
+  "bisweighted": "0",
+  "lastsaledatetime": "2026-12-28T00:00:00",
+  "source": "site"
+ },
+ "7296073750239": {
+  "itemcode": "7296073750239",
+  "itemname": "חסה ערבית",
+  "itemprice": "6.9",
+  "per": "1 יחידה",
+  "bisweighted": "0",
+  "lastsaledatetime": "2026-12-28T00:00:00",
+  "source": "site"
+ },
+ "7296073750116": {
+  "itemcode": "7296073750116",
+  "itemname": "בצל ירוק",
+  "itemprice": "6.9",
+  "per": "1 יחידה",
+  "bisweighted": "0",
+  "lastsaledatetime": "2026-12-28T00:00:00",
+  "source": "site"
  }
 }
