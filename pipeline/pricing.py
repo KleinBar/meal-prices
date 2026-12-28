@@ -54,6 +54,17 @@ def parse_promos(root, today):
     return out
 
 
+def bag_promos(promos, bags):
+    """A per-kilo promotion on a product sold by the bag becomes a price for one bag; one that needs more than a bag is left out."""
+    out = []
+    for p in promos:
+        own = p["codes"] & bags.keys()
+        if p["codes"] - own:
+            out.append({**p, "codes": p["codes"] - own})
+        out += [{**p, "codes": {c}, "qty": 1.0, "price": round(p["price"] / p["qty"] * bags[c] / 1000, 2)} for c in sorted(own) if p["qty"] <= bags[c] / 1000]
+    return out
+
+
 class Store:
     def __init__(self, store_id, today=None, catalog=None, promos=None, fallback=None, chain="shufersal"):
         self.id, self.today, self.fallback, self.chain = store_id, today or date.today(), fallback, chain
@@ -70,11 +81,17 @@ class Store:
         newest = max(i["lastsaledatetime"][:10] for i in catalog.values())
         self.cutoff = str((datetime.fromisoformat(newest) - timedelta(days=STALE_DAYS)).date())
         self.ing, self._memo = load("ingredients"), {}
+        self.promos = bag_promos(self.promos, {c: b["bag"] for i in self.ing.values() for c, b in i["products"].items()
+                                               if isinstance(b, dict) and self.catalog.get(c, {}).get("bisweighted") == "1"})
 
     def _options(self, key):
         for code, pack in self.ing[key]["products"].items():
             i = self.catalog.get(code)
             if i and i["lastsaledatetime"][:10] >= self.cutoff:
+                if isinstance(pack, dict):   # priced per kilo but sold only as a whole bag: pay for the bag
+                    pack = pack["bag"]
+                    if i.get("bisweighted") == "1":
+                        i = {**i, "itemprice": str(round(float(i["itemprice"]) * pack / 1000, 2))}
                 yield code, i, pack
 
     def line(self, key, amount):

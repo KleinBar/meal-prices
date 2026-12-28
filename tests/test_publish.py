@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
 from publish_prices import problems, build, VERSION
 from export_app import file_date
-from pricing import last_day, parse_promos
+from pricing import Store, bag_promos, last_day, parse_promos
 
 def file(**prices):
     return {"date": "2026-12-21", "ingredients": {k: {"estimated": False, "options": [{"price": p, "pack": 500}]} for k, p in prices.items()}}
@@ -53,6 +53,21 @@ class Publish(unittest.TestCase):
         self.assertEqual(parse("2026-12-22T23:59:00.000", 22)[0]["until"], "2026-12-22")
         self.assertEqual(parse("2026-12-22T02:59:00.000", 22), [])
         self.assertEqual(parse("", 22), [])
+
+    def test_a_bag_is_paid_for_whole(self):
+        item = lambda price: {"itemname": "x", "itemprice": price, "bisweighted": "1", "lastsaledatetime": "2026-12-28T00:00:00"}
+        s = Store(413, catalog={"7296073753117": item("5.9")}, promos=[])
+        l = s.line("potato", 900)
+        self.assertEqual((l["qty"], l["bought"], l["total"]), (1, 3100, 18.29))
+        self.assertEqual(s.line("potato", 3200)["total"], 36.58)
+        loose = Store(413, catalog={"rl:7290000000111": item("3.9"), "rl:7290000000422": item("7.9")}, promos=[])
+        self.assertEqual(loose.line("potato", 900)["total"], 7.11)    # loose is cheaper for a little
+        self.assertEqual(loose.line("potato", 3000)["total"], 14.82)  # and the bag for a lot
+
+    def test_a_kilo_promotion_becomes_a_bag_price(self):
+        p = {"id": "1", "text": "", "codes": {"a", "b"}, "qty": 0.1, "price": 0.5, "until": "2026-12-30"}
+        self.assertEqual([(q["codes"], q["qty"], q["price"]) for q in bag_promos([p], {"a": 3000})], [({"b"}, 0.1, 0.5), ({"a"}, 1.0, 15.0)])
+        self.assertEqual(bag_promos([{**p, "codes": {"a"}, "qty": 5}], {"a": 3000}), [])
 
     def test_zero_price_is_refused(self):
         new = copy.deepcopy(BASE); new["ingredients"]["i3"]["options"][0]["price"] = 0
