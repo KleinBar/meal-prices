@@ -40,7 +40,8 @@ def chain_prices(chain):
         if opts and not est:
             used |= {o["code"] for o in opts}
         ing[k] = {"estimated": est, "options": opts}
-    promos = [{"text": p["text"], "codes": sorted(p["codes"] & used), "qty": p["qty"], "price": p["price"], "until": p["until"]} for p in s.promos if p["codes"] & used]
+    promos = [{"text": p["text"], "codes": sorted(p["codes"] & used), "qty": p["qty"], "price": p["price"], "until": p["until"], **({"max": p["max"]} if p.get("max") else {})}
+              for p in s.promos if p["codes"] & used]
     return {"name": NAMES[chain], "date": file_date(s.file), "file": s.file, "ingredients": ing, "promos": promos}
 
 
@@ -50,17 +51,22 @@ def prices(chains=tuple(STORE)):
 
 
 def export():
-    p, defs = prices(), load("ingredients")
+    from publish_prices import drop_doubtful  # here, because that file imports this one
+    from calories import shown  # and this one is not part of the public price job
+    p, defs, table = prices(), load("ingredients"), load("calories")
+    left_out = {c: drop_doubtful(v) for c, v in p["chains"].items()}  # the same promotions the daily file leaves out
     gone = [f"{c}: {k}" for c, v in p["chains"].items() for k, i in v["ingredients"].items() if not i["options"]]
     if gone:
         raise SystemExit(f"no product for {gone}")
-    data = {**p, "ingredients": {k: {"name": d["name"], "unit": d["unit"], "dept": d["dept"], "measures": d["measures"]} for k, d in defs.items()}, "recipes": load("recipes")}
+    data = {**p, "ingredients": {k: {"name": d["name"], "unit": d["unit"], "dept": d["dept"], "measures": d["measures"]} for k, d in defs.items()},
+            "names": load("names"), "recipes": [{**r, "kcal": shown(r, table)} for r in load("recipes")]}
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False))
     # Reference totals per chain, so the Dart engine can be checked against this one.
     r, ref = load("recipes"), []
     for chain in STORE:
         full = open_store(chain)
+        full.promos = [x for x in full.promos if x["text"] not in left_out[chain]]
         for i in range(30):
             combo = [r[(i * 7 + j * 11) % len(r)] for j in range(1 + i % 6)]; people = 1 + i % 7
             ref.append({"chain": chain, "ids": [x["id"] for x in combo], "people": people, "total": full.basket(combo, people)["total"]})

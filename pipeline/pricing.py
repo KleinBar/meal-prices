@@ -1,5 +1,5 @@
 """Turn ingredient amounts into a real basket: whole packs, live prices, shelf promotions."""
-import json, math
+import json, math, re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -21,6 +21,38 @@ def last_day(end):
     return str((datetime.fromisoformat(end[:19]) - timedelta(hours=DAY_STARTS)).date())
 
 
+def kilos_price(qty, price, per_kilo, text):
+    """What `qty` kilos cost in a promotion on loose goods. A chain sometimes writes the price of one kilo there instead
+    ("3 kg for 70" as 2.8 kg, 23.33); then the per-kilo field repeats the same number. 0 when nothing tells which it is."""
+    if qty <= 1 or abs(price - per_kilo) > 0.02:
+        return price
+    said = re.search(r"(\d+(?:\.\d+)?)\s*(?:קג|ק\"ג|ק)?\s*ב\s*-?\s*(\d+(?:\.\d+)?)", text)
+    if said:
+        n, total = float(said[1]), float(said[2])
+        if abs(price - total) < 0.02:
+            return price
+        if n and abs(price - total / n) < 0.02:
+            return round(price * qty, 2)
+    return 0
+
+
+LIMIT = re.compile(r"(?:מוגבל\s*ל?\s*ק?|מוג'?|(?:^|\s)מו(?=\d)|עד)\s*-?\s*(\d+)(?!\d|\s*%|[./]\d)\s*(מימוש)?")
+
+
+def most(text, qty, weighted, redemptions="", max_qty=""):
+    """How much of a product a promotion covers at most, in its own units (kilos for loose goods), or None. The chains write it in the
+    text ("מוגבל ל3", "מו3", "מוג 3", "עד3ק"), and for packs some also fill in a field. In the fields of loose goods the unit is not the same everywhere."""
+    number = lambda v: float(v) if re.fullmatch(r"\d+(\.\d+)?", v or "") else 0
+    found = []
+    said = LIMIT.search(text)
+    if said and float(said[1]):
+        n = float(said[1])
+        found.append(n * qty if said[2] or n < qty else n)
+    if not weighted:
+        found += [v for v in (number(redemptions) * qty, number(max_qty)) if v >= qty]
+    return min(found, default=None)
+
+
 def parse_promos(root, today):
     """Plain shelf promotions only: everyone, no coupon, no minimum spend, valid today."""
     out, t = [], lambda e, x: (e.findtext(x) or "").strip()
@@ -38,19 +70,22 @@ def parse_promos(root, today):
         for g in p.iter("Group"):
             if float(t(g, "MinPurchaseAmount") or 0) > 0:
                 continue
-            codes, terms = set(), set()
+            codes, terms, limits = set(), set(), set()
             for x in g.iter("PromotionItem"):
                 if t(x, "RewardType") in ("1", "3", "10") and t(x, "DiscountedPrice") and t(x, "MinQty"):
                     codes.add(t(x, "ItemCode"))
-                    qty, price = float(t(x, "MinQty")), float(t(x, "DiscountedPrice"))
-                    if qty < 0.1 and t(x, "bIsWeighted") == "1":
+                    qty, price, loose = float(t(x, "MinQty")), float(t(x, "DiscountedPrice")), t(x, "bIsWeighted") == "1"
+                    if qty < 0.1 and loose:
                         qty, price = 0.1, round(price / 10, 4)   # "from 10 grams": the price is per kilo
+                    elif loose:
+                        price = kilos_price(qty, price, float(t(x, "DiscountedPricePerMida") or 0), t(p, "PromotionDescription"))
                     terms.add((qty, price))
+                    limits.add(most(t(p, "PromotionDescription"), qty, loose, t(p, "RedemptionLimit"), t(x, "MaxQty")))
             if codes and len(terms) == 1:
                 (qty, price), = terms
                 if qty > 0 and price > 0:
                     out.append({"id": t(p, "PromotionID"), "text": t(p, "PromotionDescription"),
-                                "codes": codes, "qty": qty, "price": price, "until": until})
+                                "codes": codes, "qty": qty, "price": price, "until": until, "max": min(limits - {None}, default=None)})
     return out
 
 
@@ -61,7 +96,9 @@ def bag_promos(promos, bags):
         own = p["codes"] & bags.keys()
         if p["codes"] - own:
             out.append({**p, "codes": p["codes"] - own})
-        out += [{**p, "codes": {c}, "qty": 1.0, "price": round(p["price"] / p["qty"] * bags[c] / 1000, 2)} for c in sorted(own) if p["qty"] <= bags[c] / 1000]
+        top = p.get("max")
+        out += [{**p, "codes": {c}, "qty": 1.0, "price": round(p["price"] / p["qty"] * bags[c] / 1000, 2), "max": top and max(1.0, top * 1000 // bags[c])}
+                for c in sorted(own) if p["qty"] <= bags[c] / 1000]
     return out
 
 
@@ -130,11 +167,12 @@ class Store:
             n = sum(l["qty"] for l in rows)
             if not rows or n + 1e-9 < p["qty"]:
                 continue
+            top = min(n, p.get("max") or n)   # what is over the limit costs the shelf price
             if rows[0]["weighted"]:
-                saving = sum(l["shelf"] for l in rows) - n * p["price"] / p["qty"]
+                saving = sum(l["shelf"] for l in rows) * top / n - top * p["price"] / p["qty"]
             else:
                 units = sorted((l["unit_price"] for l in rows for _ in range(int(l["qty"]))), reverse=True)
-                sets = int(n // p["qty"])
+                sets = int(top // p["qty"])
                 saving = sum(units[: int(sets * p["qty"])]) - sets * p["price"]
             if saving > 0.004:
                 found.append((saving, p, {l["code"] for l in rows}))

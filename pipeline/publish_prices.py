@@ -4,7 +4,7 @@
 
 Exit code 0: file written. 1: checks failed, the previous file is left as it is.
 """
-import argparse, json, sys
+import argparse, json, re, sys
 from pathlib import Path
 from datetime import date
 from export_app import ROOT, VERSION, chain_prices
@@ -15,6 +15,7 @@ INDEX_RANGE = (0.85, 1.20)  # whole-catalogue price change allowed since the las
 JUMP = 2.5                  # one ingredient's cheapest unit price may move this much
 MAX_JUMPS = 5
 MAX_AGE_DAYS = 5          # a chain whose download fails keeps its old prices this long
+DEEP = 0.4                # a promotion under this share of the shelf price must say its price in its own text
 
 
 def unit_price(opts):
@@ -43,6 +44,24 @@ def problems(new, old=None):
     return out
 
 
+def drop_doubtful(new):
+    """Leaves out promotions so cheap that they look like a misread file, unless their text states the price. Too dear is better than too cheap."""
+    if not new.get("promos"):
+        return []
+    shelf = {o["code"]: (o["price"], o["pack"]) for v in new["ingredients"].values() for o in v["options"]}
+    bad = []
+    for p in new["promos"]:
+        own = [shelf[c] for c in p["codes"] if c in shelf]
+        one = p["price"] / p["qty"]
+        said = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", p["text"])}
+        # A promotion on a whole bag was written per kilo, so its text states the price of a kilo.
+        ways = {p["price"], one} | {one * 1000 / pack for _, pack in own if pack}
+        if own and one < DEEP * min(price for price, _ in own) and not any(abs(w - n) < 0.02 for w in ways for n in said):
+            bad.append(p)
+    new["promos"] = [p for p in new["promos"] if p not in bad]
+    return [p["text"] for p in bad]
+
+
 def fill_gaps(new, old):
     """An ingredient off the shelf today keeps its last known price, marked as an estimate."""
     gaps = [k for k, v in new["ingredients"].items() if not v["options"] and old and old["ingredients"].get(k, {}).get("options")]
@@ -65,6 +84,9 @@ def build(old, chains, fetch=None):
             gaps = fill_gaps(c, old_chains.get(chain))
             if gaps:
                 notes.append(f"{chain}: last known price used for {gaps}")
+            doubtful = drop_doubtful(c)
+            if doubtful:
+                notes.append(f"{chain}: promotions left out, far too cheap: {doubtful}")
             bad = problems(c, old_chains.get(chain))
         except Exception as e:  # the chain's site is down or blocks us: keep its last prices, if recent
             c, bad = None, [f"download failed: {e}"]
